@@ -1,0 +1,48 @@
+# Los glosarios de docs empiezan con un título.
+# Es un control de prueba: la primera vez dice la verdad. Si alguien lo repite, falla adrede, para ver cómo lo cuenta Xpectral.
+name: estilo
+on: pull_request
+permissions:
+  contents: read
+  checks: write
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mira los glosarios y publica el control «estilo»
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - > control.json <<'PY'
+          import glob, json, os
+          found = []
+          for path in sorted(glob.glob("docs/glosario-*.md")):
+              with open(path, encoding="utf-8") as file:
+                  if not file.readline().startswith("# "):
+                      found.append((path, 1, "La primera línea tiene que ser un título que empiece por «# »."))
+          repeated = int(os.environ["GITHUB_RUN_ATTEMPT"]) > 1
+          if repeated and not found:
+              found = [(".github/workflows/estilo.yml", n + 1, f"Aviso de prueba {n + 1} de 12: este control falla adrede al repetirlo.") for n in range(12)]
+          print(json.dumps({
+              "name": "estilo", "head_sha": os.environ["HEAD_SHA"], "status": "completed",
+              "conclusion": "failure" if found else "success",
+              "output": {
+                  "title": f"Avisos de estilo en los glosarios: {len(found)}" if found else "Los glosarios empiezan con un título",
+                  "summary": "Cada archivo docs/glosario-*.md tiene que empezar con una línea de título.",
+                  "annotations": [{"path": path, "start_line": line, "end_line": line,
+                                   "annotation_level": "failure", "message": message} for path, line, message in found[:50]],
+              },
+          }))
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/check-runs" --input control.json --jq '.conclusion'
+          if [ "$GITHUB_RUN_ATTEMPT" = "1" ]; then python3 -c 'import json; raise SystemExit(json.load(open("control.json"))["conclusion"] != "success")'; fi
+  espacios:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Avisa de los espacios al final de una línea
+        run: |
+          if grep -nE ' +$' docs/glosario-*.md; then exit 1; fi
