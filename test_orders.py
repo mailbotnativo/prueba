@@ -1,6 +1,32 @@
 import unittest
+from pathlib import Path
 
 from orders import Order, SAMPLE_ORDERS, is_pending, render_orders
+
+
+class GlossaryTest(unittest.TestCase):
+    def test_glossary_explains_each_order_status_on_its_own_line(self):
+        path = Path(__file__).resolve().parent / "docs" / "glosario-pedidos.md"
+        lines = path.read_text(encoding="utf-8").splitlines()
+
+        self.assertTrue(lines, "El glosario está vacío")
+        self.assertTrue(lines[0].startswith("# "))
+        self.assertFalse(any(line.endswith(" ") for line in lines))
+
+        explanations = {
+            "Recibido": "registrado",
+            "En preparación": "siendo preparado",
+            "Enviado": "despachado",
+            "Cancelado": "anulado",
+        }
+        matched_lines = []
+        for status, meaning in explanations.items():
+            with self.subTest(status=status):
+                matches = [i for i, line in enumerate(lines) if status in line]
+                self.assertEqual(len(matches), 1)
+                self.assertIn(meaning, lines[matches[0]].lower())
+                matched_lines.append(matches[0])
+        self.assertEqual(len(set(matched_lines)), len(explanations))
 
 
 class OrdersTest(unittest.TestCase):
